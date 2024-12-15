@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Infinite Voxel Terrain</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.155.0/three.min.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script>
+    // Core Three.js Setup
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.position.set(10, 20, 10).normalize();
+    scene.add(light);
+
+    // Voxel Parameters
+    const cubeSize = 1; // Block size
+    const chunkSize = 16; // Size of a terrain chunk (in blocks)
+    const loadedChunks = new Set(); // Tracks already-generated chunks
+    const cubeMaterial = new THREE.MeshLambertMaterial({ color: 0x8c8c8c }); // Gray cubes
+
+    // Simple Terrain Generation (Height Map)
+    const terrainHeight = (x, z) => Math.floor(Math.sin(x * 0.1) * 5 + Math.cos(z * 0.1) * 5);
+
+    // Generate a Chunk of Terrain
+    function generateChunk(chunkX, chunkZ) {
+      const chunkKey = `${chunkX},${chunkZ}`;
+      if (loadedChunks.has(chunkKey)) return; // Skip if chunk already loaded
+      loadedChunks.add(chunkKey);
+
+      const startX = chunkX * chunkSize;
+      const startZ = chunkZ * chunkSize;
+
+      for (let x = 0; x < chunkSize; x++) {
+        for (let z = 0; z < chunkSize; z++) {
+          const worldX = startX + x;
+          const worldZ = startZ + z;
+          const height = terrainHeight(worldX, worldZ);
+
+          for (let y = 0; y <= height; y++) {
+            const cube = new THREE.Mesh(new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize), cubeMaterial);
+            cube.position.set(worldX, y, worldZ);
+            scene.add(cube);
+          }
+        }
+      }
+    }
+
+    // Infinite Terrain Management
+    function updateChunks() {
+      const cameraChunkX = Math.floor(camera.position.x / chunkSize);
+      const cameraChunkZ = Math.floor(camera.position.z / chunkSize);
+
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          generateChunk(cameraChunkX + dx, cameraChunkZ + dz);
+        }
+      }
+    }
+
+    // Movement Controls
+    const movement = { forward: false, backward: false, left: false, right: false };
+    const velocity = new THREE.Vector3();
+    const speed = 0.1;
+
+    // Mouse Look Controls
+    const pointerLockControls = (() => {
+      document.body.addEventListener('click', () => {
+        document.body.requestPointerLock();
+      });
+
+      document.addEventListener('mousemove', (event) => {
+        if (document.pointerLockElement) {
+          camera.rotation.y -= event.movementX * 0.002;
+          camera.rotation.x -= event.movementY * 0.002;
+          camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x)); // Limit vertical look
+        }
+      });
+    })();
+
+    // Handle Keyboard Input
+    document.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyW') movement.forward = true;
+      if (event.code === 'KeyS') movement.backward = true;
+      if (event.code === 'KeyA') movement.left = true;
+      if (event.code === 'KeyD') movement.right = true;
+    });
+
+    document.addEventListener('keyup', (event) => {
+      if (event.code === 'KeyW') movement.forward = false;
+      if (event.code === 'KeyS') movement.backward = false;
+      if (event.code === 'KeyA') movement.left = false;
+      if (event.code === 'KeyD') movement.right = false;
+    });
+
+    // Animate the Scene
+    camera.position.set(0, 5, 0); // Start camera above terrain
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Update velocity based on movement
+      velocity.set(0, 0, 0);
+      const direction = new THREE.Vector3();
+      if (movement.forward) direction.z -= 1;
+      if (movement.backward) direction.z += 1;
+      if (movement.left) direction.x -= 1;
+      if (movement.right) direction.x += 1;
+      direction.applyEuler(camera.rotation);
+      velocity.add(direction.normalize().multiplyScalar(speed));
+
+      // Update camera position
+      camera.position.add(velocity);
+
+      // Generate chunks around the camera
+      updateChunks();
+
+      // Render the scene
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
